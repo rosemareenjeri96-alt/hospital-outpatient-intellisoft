@@ -8,6 +8,7 @@ const database = new EmbeddedPostgres({
   password: "outpatient",
   port: 54329,
   persistent: true,
+  initdbFlags: ["--encoding=UTF8", "--locale=C"],
 });
 
 await database.initialise();

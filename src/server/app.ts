@@ -39,6 +39,8 @@ export function buildApp(pool: Pool, logger = false): FastifyInstance {
   });
 
   app.setErrorHandler((error, request, reply) => {
+    const errorCode = error && typeof error === "object" && "code" in error && typeof error.code === "string" ? error.code : undefined;
+    const statusCode = error && typeof error === "object" && "statusCode" in error && typeof error.statusCode === "number" ? error.statusCode : undefined;
     let status = 500;
     let code = "INTERNAL_ERROR";
     let message = "An unexpected error occurred. Please try again.";
@@ -53,22 +55,22 @@ export function buildApp(pool: Pool, logger = false): FastifyInstance {
       }
     } else if (error instanceof HttpError) {
       ({ status, code, message, fields } = error);
-    } else if (error.code === "23505") {
+    } else if (errorCode === "23505") {
       status = 409;
       code = "DUPLICATE_IDENTIFIER";
       message = "A patient with this identifier already exists.";
       fields = { identifier: [message] };
-    } else if (error.code === "23503") {
+    } else if (errorCode === "23503") {
       status = 409;
       code = "RELATED_RECORDS";
       message = "This change conflicts with related records. Refresh the patient and try again.";
-    } else if (error.statusCode && error.statusCode >= 400 && error.statusCode < 500) {
-      status = error.statusCode;
+    } else if (statusCode && statusCode >= 400 && statusCode < 500) {
+      status = statusCode;
       code = status === 415 ? "UNSUPPORTED_MEDIA_TYPE" : "INVALID_REQUEST";
       message = status === 415 ? "Send JSON with Content-Type: application/json." : "The request could not be read. Check the URL and JSON body.";
     }
     // Do not log request bodies, patient identifiers, or database error details.
-    if (status === 500) request.log.error({ requestId: request.id, code: error.code }, "Request failed");
+    if (status === 500) request.log.error({ requestId: request.id, code: errorCode }, "Request failed");
     reply.code(status).send({ error: { code, message, fields, requestId: request.id } });
   });
 

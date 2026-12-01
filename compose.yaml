@@ -1,0 +1,27 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: outpatient
+      POSTGRES_PASSWORD: outpatient
+      POSTGRES_DB: outpatient
+    volumes:
+      - outpatient-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U outpatient -d outpatient"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  app:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      DATABASE_URL: postgres://outpatient:outpatient@db:5432/outpatient
+      HOST: 0.0.0.0
+      PORT: 8080
+    depends_on:
+      db:
+        condition: service_healthy
+volumes:
+  outpatient-data:

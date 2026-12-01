@@ -15,6 +15,7 @@ try {
       password: "test",
       port: 54339,
       persistent: false,
+      initdbFlags: ["--encoding=UTF8", "--locale=C"],
     });
     await database.initialise();
     await database.start();
