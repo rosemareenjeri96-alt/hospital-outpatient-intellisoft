@@ -4,14 +4,18 @@ import { api, ApiError } from "./api.ts";
 import type { Encounter, EncounterInput, Page, Patient, PatientInput } from "../shared/types.ts";
 
 function useResource<T>(path: string) {
-  const [state, setState] = useState<{ data?: T; loading: boolean; error?: string }>({ loading: true });
+  const [state, setState] = useState<{ data?: T; loading: boolean; error?: string; fields?: Record<string, string[]> }>({ loading: true });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     setState({ loading: true });
     api<T>(path, { signal: controller.signal }).then(
       (data) => { if (!controller.signal.aborted) setState({ data, loading: false }); },
-      (error: Error) => { if (!controller.signal.aborted) setState({ error: error.message, loading: false }); },
+      (error: Error) => {
+        if (!controller.signal.aborted) setState({
+          error: error.message, loading: false, fields: error instanceof ApiError ? error.fields : undefined,
+        });
+      },
     );
     return () => controller.abort();
   }, [path, attempt]);
@@ -45,27 +49,14 @@ function SearchScreen() {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const resource = useResource<Page<Patient>>(`/patients?${query}&page=${page}`);
-  const [errors, setErrors] = useState<Record<string, string[]>>({});
-  // Search errors use the same field envelope as registration.
-  const [searchError, setSearchError] = useState("");
-  const [searching, setSearching] = useState(false);
+  const errors = resource.fields ?? {};
 
-  async function search(event: FormEvent) {
+  function search(event: FormEvent) {
     event.preventDefault();
-    setErrors({});
-    setSearchError("");
-    setSearching(true);
     const params = new URLSearchParams(Object.entries(filters).filter(([, value]) => value.trim()));
-    try {
-      // Fetch here to preserve field errors; list loading also covers pagination.
-      await api<Page<Patient>>(`/patients?${params}&page=1`);
-      setPage(1);
-      setQuery(params.toString());
-      resource.retry();
-    } catch (error) {
-      setSearchError(error instanceof Error ? error.message : "Search failed.");
-      if (error instanceof ApiError) setErrors(error.fields);
-    } finally { setSearching(false); }
+    setPage(1);
+    setQuery(params.toString());
+    resource.retry();
   }
 
   return <>
@@ -84,16 +75,15 @@ function SearchScreen() {
             </Field>)}
         </div>
         <div className="form-footer"><p className="hint">Names match from the start, ignoring case. Identifier matches exactly. Use an exact date or an inclusive range.</p>
-          <div className="actions"><button type="button" className="secondary" onClick={() => { setFilters({}); setQuery(""); setPage(1); setErrors({}); setSearchError(""); }}>Clear</button>
-            <button disabled={searching} type="submit">{searching ? "Searching..." : "Search patients"}</button></div></div>
+          <div className="actions"><button type="button" className="secondary" onClick={() => { setFilters({}); setQuery(""); setPage(1); resource.retry(); }}>Clear</button>
+            <button disabled={resource.loading} type="submit">{resource.loading ? "Searching..." : "Search patients"}</button></div></div>
       </form>
-      {searchError && <ErrorNotice message={searchError} />}
+      {resource.error && <ErrorNotice message={resource.error} retry={resource.retry} />}
     </section>
     <section className="card" aria-labelledby="results-title">
       <div className="section-heading"><h2 id="results-title">Patient records</h2><span className="muted">{resource.data?.pagination.total ?? "-"} found</span></div>
-      {(resource.loading || searching) && <p className="empty" role="status">Loading patient records...</p>}
-      {resource.error && <ErrorNotice message={resource.error} retry={resource.retry} />}
-      {!resource.loading && !searching && resource.data && <>
+      {resource.loading && <p className="empty" role="status">Loading patient records...</p>}
+      {!resource.loading && resource.data && <>
         {resource.data.data.length === 0 ? <div className="empty"><h3>No patients found</h3><p>Try a different search or register a new patient.</p><a href="#/patients/new">Register patient</a></div> :
           <div className="table-scroll"><table><thead><tr><th>Patient</th><th>Identifier</th><th>Birth date</th><th>Gender</th><th><span className="sr-only">Action</span></th></tr></thead>
             <tbody>{resource.data.data.map((patient) => <tr key={patient.id}>

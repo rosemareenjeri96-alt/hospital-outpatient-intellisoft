@@ -66,6 +66,8 @@ npm run build
 - React component tests: API-driven patient search, field-specific duplicate errors and a recoverable connection failure.
 - `build` runs strict TypeScript checking followed by the production UI build.
 
+Verified locally: `npm test` passed **26 tests**; `npm run test:integration` passed **6 tests** against PostgreSQL 17.7; `npm run build` passed. The browser-recording flow also verified registration, search, details, encounter field validation, encounter creation and patient editing. Docker configuration is provided but was **not run** on the development machine because Docker is unavailable.
+
 The integration command starts and stops an isolated temporary **PostgreSQL** database on port 54339; no running development database is required. Alternatively set `TEST_DATABASE_URL` to a **disposable** database whose name ends in `_test`. It must not be `DATABASE_URL`. Migrations are applied automatically. Tests remove only their own generated rows. Do not point tests at real patient data.
 
 SQL migrations are in `migrations`; application startup and `npm run db:migrate` apply each once in a transaction under a PostgreSQL advisory lock.
@@ -173,7 +175,16 @@ Every API error uses:
 4. Add an ambulatory encounter, leaving the end blank; see it on the patient's timeline.
 5. Try registering `DEMO-001` again to show the identifier error, or submit an encounter ending before it starts.
 
-**Recording status:** a submission recording is not included yet. Record the flow above in under five minutes and add the video or a shareable link here before submitting. Do not record credentials or real patient records.
+**[Watch/download the screen recording](docs/demo/patient-workflow.webm)** (WebM, approximately 20 seconds, silent). It shows the real interface against this API and PostgreSQL using synthetic data, including the complete required flow and an end-before-start validation error.
+
+To reproduce the recording with the service running:
+
+```sh
+npx playwright install ffmpeg
+npm run demo:record
+```
+
+The script uses installed Microsoft Edge on Windows. On macOS/Linux, first run `npx playwright install chromium`. It creates a new synthetic patient, exercises the full flow with assertions, and saves `docs/demo/patient-workflow.webm`. Never record credentials or real patient records.
 
 ## Development history and scope
 
